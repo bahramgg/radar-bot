@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -120,8 +119,8 @@ class ReportGenerator:
             "",
             "## Stats",
             "",
-            f"| Metric | Count |",
-            f"|---|---|",
+            "| Metric | Count |",
+            "|---|---|",
             f"| Bots tracked | {stats['bots']} |",
             f"| Sightings | {stats['sightings']} |",
             f"| Findings | {stats['findings']} |",

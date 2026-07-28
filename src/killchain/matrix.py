@@ -15,7 +15,6 @@ import itertools
 from dataclasses import asdict, dataclass, field
 from typing import Any, Iterator
 
-
 # Common MEV / DEX / flashloan / callback selectors seen on Base everywhere
 CALLBACK_SELECTORS: list[tuple[str, str, str]] = [
     # (id, signature, family)

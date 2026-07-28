@@ -11,7 +11,6 @@ import json
 import logging
 import os
 import subprocess
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -74,6 +73,7 @@ class LabRunner:
         parallel: int = 4,
         chunk_size: int = 64,
         match_contract: str = "MatrixHarness",
+        fuzz_multiplier: int = 6,
     ) -> LabJobResult:
         vectors = vectors or self.build_matrix()
         t0 = time.time()
@@ -92,6 +92,7 @@ class LabRunner:
                 batch_id=idx,
                 fork_block=fork_block,
                 match_contract=match_contract,
+                fuzz_multiplier=fuzz_multiplier,
             )
 
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -140,6 +141,7 @@ class LabRunner:
                 matrix,
                 fork_block=fork_block,
                 parallel=parallel_chunks,
+                fuzz_multiplier=fuzz_multiplier,
             )
 
         with ThreadPoolExecutor(max_workers=max(1, parallel_targets)) as pool:
@@ -156,10 +158,14 @@ class LabRunner:
         batch_id: int,
         fork_block: int,
         match_contract: str,
+        fuzz_multiplier: int = 6,
     ) -> tuple[list[LossVerdict], str, str]:
         """
         Write batch JSON, invoke forge test for MatrixHarness which reads
         TARGET_BOT + VECTOR_BATCH_PATH and emits LOSS_JSON lines.
+
+        MATRIX_FUZZ is passed through so the harness scales its extra
+        distinct-value callback probes with the Python --fuzz knob.
         """
         batch_path = self.out_dir / f"batch_{target[:10]}_{batch_id}.json"
         batch_path.write_text(
@@ -182,6 +188,7 @@ class LabRunner:
                 env["FORK_BLOCK"] = str(fork_block)
         env["TARGET_BOT"] = target
         env["VECTOR_BATCH_PATH"] = str(batch_path)
+        env["MATRIX_FUZZ"] = str(max(0, fuzz_multiplier))
         env["FOUNDRY_FUZZ_RUNS"] = "1"
 
         cmd = [

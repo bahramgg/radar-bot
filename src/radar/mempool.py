@@ -73,7 +73,8 @@ class MempoolRadar:
         self.db = db or BotDB(self.settings.db_path)
         self.scorer = ElasticScorer()
         self.on_candidate = on_candidate
-        self._seen: set[str] = set()
+        # insertion-ordered dict used as a FIFO set for O(1) membership
+        self._seen: dict[str, None] = {}
         self._seen_max = 50_000
         self._running = False
         self.w3: AsyncWeb3 | None = None
@@ -169,8 +170,13 @@ class MempoolRadar:
                     self.w3.eth.get_block("pending"), timeout=5
                 )
                 if block and block.get("number") is not None:
+                    # NOTE: the `pending` tag returns the sequencer's in-flight
+                    # block. On Flashblocks-capable providers this reflects ~200ms
+                    # preconfirmations; on a plain RPC it is the ordinary pending
+                    # block. We poll it either way and label the mode accordingly.
                     logger.info(
-                        "Flashblocks probe OK — pending block #%s, %d txs",
+                        "Pending-block poll OK (Flashblocks when supported) — "
+                        "pending #%s, %d txs",
                         block["number"],
                         len(block.get("transactions", [])),
                     )
@@ -476,7 +482,7 @@ class MempoolRadar:
             tx_count_24h=1,
             bytecode=bytecode,
             avg_priority_gwei=priority / 1e9,
-            coinbase_bribe_ratio=(bribe / max(priority + self._base_fee, 1)),
+            coinbase_bribe_ratio=min(1.0, bribe / max(priority + self._base_fee, 10**15)),
             chained_calls=max(0, (len(ptx.input) - 10) // 64 // 4),
             selector_diversity=1,
         )
@@ -509,7 +515,7 @@ class MempoolRadar:
                 tx_count_24h=rec.tx_count_24h,
                 bytecode=bytecode,
                 avg_priority_gwei=priority / 1e9,
-                coinbase_bribe_ratio=(bribe / max(priority + self._base_fee, 1)),
+                coinbase_bribe_ratio=min(1.0, bribe / max(priority + self._base_fee, 10**15)),
                 chained_calls=max(0, (len(ptx.input) - 10) // 64 // 4),
                 selector_diversity=1,
                 open_approvals=len(self.db.open_approvals(bot_addr)),
@@ -574,10 +580,13 @@ class MempoolRadar:
         return True
 
     def _mark_seen(self, h: str) -> None:
-        self._seen.add(h)
+        self._seen[h] = None
         if len(self._seen) > self._seen_max:
-            # drop arbitrary half
-            self._seen = set(list(self._seen)[self._seen_max // 2 :])
+            # FIFO evict the oldest half (dict preserves insertion order) so we
+            # never re-process a just-seen hash while keeping stale ones around.
+            drop = len(self._seen) - self._seen_max // 2
+            for k in list(self._seen)[:drop]:
+                del self._seen[k]
 
     def _tx_to_pending(self, tx: Any) -> PendingTx:
         if isinstance(tx, dict):
@@ -645,7 +654,10 @@ def _heuristic_coinbase_bribe(data: str) -> int:
     if not data or len(data) < 10 + 64:
         return 0
     payload = data[10:]
-    # count words that look like mid-size wei bribes (0.001–5 ETH)
+    # Low-confidence: flag words that look like mid-size wei bribes (0.01–5 ETH).
+    # Floor raised to 0.01 ETH to cut false positives from routine swap amounts;
+    # real builder bribes are internal coinbase transfers we cannot decode here,
+    # so the caller corroborates this against priority fee before tagging.
     bribes = 0
     for i in range(0, min(len(payload), 64 * 32), 64):
         word = payload[i : i + 64]
@@ -653,7 +665,7 @@ def _heuristic_coinbase_bribe(data: str) -> int:
             val = int(word, 16)
         except ValueError:
             continue
-        if 10**15 <= val <= 5 * 10**18:  # 0.001 .. 5 ETH
+        if 10**16 <= val <= 5 * 10**18:  # 0.01 .. 5 ETH
             bribes = max(bribes, val)
     return bribes
 

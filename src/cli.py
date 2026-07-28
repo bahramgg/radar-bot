@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import sys
+import time
 from pathlib import Path
 
 # project root on path
@@ -68,15 +69,26 @@ def cmd_radar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_bytecode_arg(raw: str, fill_len: int) -> bytes:
+    """Parse a --bytecode hex string, tolerating 0x prefix / odd length."""
+    if not raw:
+        return b"\x00" * fill_len
+    h = raw[2:] if raw.lower().startswith("0x") else raw
+    if len(h) % 2:  # pad odd-length hex so bytes.fromhex never raises
+        h = "0" + h
+    try:
+        return bytes.fromhex(h)
+    except ValueError as exc:
+        raise SystemExit(f"invalid --bytecode hex: {exc}")
+
+
 def cmd_score(args: argparse.Namespace) -> int:
     scorer = ElasticScorer()
     bd = scorer.score(
         balance_eth=args.balance,
         tx_volume_eth_24h=args.volume,
         tx_count_24h=args.txs,
-        bytecode=bytes.fromhex(args.bytecode[2:] if args.bytecode.startswith("0x") else args.bytecode)
-        if args.bytecode
-        else b"\x00" * args.bytecode_len,
+        bytecode=_parse_bytecode_arg(args.bytecode, args.bytecode_len),
         open_approvals=args.approvals,
         avg_priority_gwei=args.priority,
         coinbase_bribe_ratio=args.bribe_ratio,
@@ -156,7 +168,7 @@ def cmd_lab(args: argparse.Namespace) -> int:
                 console.print("Holding Anvil — Ctrl+C to stop")
                 try:
                     while True:
-                        asyncio.get_event_loop().run_until_complete(asyncio.sleep(3600))
+                        time.sleep(3600)
                 except KeyboardInterrupt:
                     pass
         result = lab.run_forge_tests(
@@ -429,7 +441,14 @@ def cmd_stats(args: argparse.Namespace) -> int:
 def _print_top(db: BotDB, min_score: float) -> None:
     bots = db.top_bots(limit=15, min_score=min_score)
     if not bots:
-        console.print("[dim]No bots in DB yet[/]")
+        total = db.stats().get("bots", 0)
+        if total and min_score > 0:
+            console.print(
+                f"[dim]{total} bot(s) in DB, but none scored ≥ {min_score:g} "
+                f"(SCORE_THRESHOLD). Run `stats` to see all.[/]"
+            )
+        else:
+            console.print("[dim]No bots in DB yet[/]")
         return
     table = Table(title="Top Bots")
     table.add_column("Address")

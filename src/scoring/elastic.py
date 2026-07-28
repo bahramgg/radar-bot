@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-
 # Common CREATE2 / proxy / multicall opcodes density markers (bytecode heuristics)
 CREATE2_PUSH_PATTERN = re.compile(r"f5", re.IGNORECASE)  # CREATE2 opcode
 DELEGATECALL_OP = re.compile(r"f4", re.IGNORECASE)
@@ -89,7 +88,11 @@ class ElasticScorer:
         details["selector_diversity"] = selector_diversity
         details["avg_priority_gwei"] = avg_priority_gwei
         details["coinbase_bribe_ratio"] = coinbase_bribe_ratio
-        if coinbase_bribe_ratio > 0:
+        # The bribe signal is a best-effort calldata heuristic (see
+        # radar.mempool._heuristic_coinbase_bribe); require a corroborating
+        # non-trivial priority fee before tagging so mid-size calldata amounts
+        # on zero-priority txs don't get mislabelled as builder bribes.
+        if coinbase_bribe_ratio > 0 and avg_priority_gwei >= 0.05:
             tags.append("coinbase-bribe")
         if avg_priority_gwei >= 1.0:
             tags.append("gas-aggressive")

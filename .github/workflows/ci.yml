@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  python:
+    name: Python (lint + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest ruff mypy
+      - name: Ruff
+        run: ruff check src tests
+      - name: Pytest
+        run: pytest
+      - name: Mypy (advisory)
+        run: mypy src || true
+
+  foundry:
+    name: Foundry (build + unit + invariant)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: Install forge-std
+        working-directory: contracts
+        run: forge install foundry-rs/forge-std --no-commit || forge install foundry-rs/forge-std
+      - name: Build
+        working-directory: contracts
+        run: forge build
+      - name: Unit + PoC tests
+        working-directory: contracts
+        run: forge test --match-contract 'BotInvariantAnalyzer|PhantomApproval|CallbackSpoofing|MatrixHarness' -vv
+      - name: Invariant fuzz (offline SimBot)
+        working-directory: contracts
+        env:
+          FORK_URL: ""
+        run: forge test --match-contract BotInvariantAnalyzer --match-test invariant --fuzz-runs 64 -vv

@@ -46,6 +46,13 @@ Families include: `access_control`, `callback` (univ2/v3/aave/erc3156), `approva
 
 Out of scope by design: honeypot/tax/blacklist sniper-trap factories.
 
+> **Implementation note:** the Python matrix (`generate_matrix`) enumerates the full
+> combinatorial vector space and drives the on-chain probe budget. `MatrixHarness`
+> runs a dense built-in bot-bug pack plus a `MATRIX_FUZZ`-scaled callback sweep (so
+> `--fuzz` changes real on-chain coverage). The per-vector JSON batch is written for
+> the harness and reserved for full per-vector dispatch — the built-in pack + fuzz
+> expansion is what currently executes.
+
 ### Confirmed loss path
 Forge harness emits `LOSS_JSON:{...}` only when **bot ETH decreases and attacker ETH increases**. Canary victim ships built-in so the pipeline can self-prove without live targets.
 

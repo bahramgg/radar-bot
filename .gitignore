@@ -30,8 +30,10 @@ data/
 *.sqlite
 *.sqlite3
 /tmp/
+# Generated reports are runtime output, not source — keep only the dir marker
 reports/*.html
 reports/*.json
+reports/*.md
 !reports/.gitkeep
 
 # Foundry

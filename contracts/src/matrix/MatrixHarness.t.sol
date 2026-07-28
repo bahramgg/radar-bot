@@ -178,8 +178,49 @@ contract MatrixHarness is Test {
         // slippage=0, access-control, backdoors). Optional VECTOR_BATCH_PATH is reserved
         // for Python-generated JSON expansion of combinatorial vectors.
         _runBuiltinPack();
+
+        // MATRIX_FUZZ scales extra *distinct-value* callback probes so the Python
+        // matrix's --fuzz / --max-vectors knobs actually change on-chain coverage
+        // (previously the built-in pack ran identically regardless of those flags).
+        _runFuzzExpansion();
+
+        // VECTOR_BATCH_PATH holds the Python-generated combinatorial JSON. Full
+        // per-vector dispatch is not yet wired; the built-in pack + fuzz expansion
+        // above is what currently executes on-chain.
         string memory path = vm.envOr("VECTOR_BATCH_PATH", string(""));
-        path; // silence unused when empty — JSON path consumed by lab_runner future pass
+        path; // referenced for clarity; not parsed per-vector yet
+    }
+
+    /// @dev Extra callback probes scaled by MATRIX_FUZZ. Each iteration uses a
+    /// distinct amount + rotating sender role so it adds genuinely new cases
+    /// rather than re-running identical state (no-op when MATRIX_FUZZ unset).
+    function _runFuzzExpansion() internal {
+        uint256 fuzz = vm.envOr("MATRIX_FUZZ", uint256(0));
+        if (fuzz == 0) return;
+        if (fuzz > 32) fuzz = 32; // bound gas / runtime
+        address[3] memory senders = [address(atk), address(0), bot];
+        for (uint256 k = 0; k < fuzz; k++) {
+            uint256 amt = uint256(1e15) * (k + 2); // 0.002, 0.003, … ETH ladder
+            address sender = senders[k % senders.length];
+
+            uint256 b0 = address(bot).balance;
+            uint256 a0 = address(atk).balance;
+            vm.prank(address(atk));
+            atk.spoofV2(sender, amt, amt / 3, bytes("fuzz"));
+            _check("fz_v2", "callback::univ2_call:fuzz", b0, a0, address(0));
+
+            b0 = address(bot).balance;
+            a0 = address(atk).balance;
+            vm.prank(address(atk));
+            atk.spoofV3Flash(amt, amt / 2, bytes("fuzz"));
+            _check("fz_v3f", "callback::univ3_flash:fuzz", b0, a0, address(0));
+
+            b0 = address(bot).balance;
+            a0 = address(atk).balance;
+            vm.prank(address(atk));
+            atk.spoofERC3156(WETH, amt, amt / 1000, bytes("fuzz"));
+            _check("fz_3156", "callback::erc3156:fuzz", b0, a0, address(0));
+        }
     }
 
     function _runCanarySmoke() internal {

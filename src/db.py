@@ -6,10 +6,9 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator, Optional
-
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bots (

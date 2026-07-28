@@ -11,11 +11,11 @@ import sys
 from dataclasses import dataclass, field
 from typing import TextIO
 
+from src.config import get_settings
 from src.db import BotDB
-from src.killchain.discover import DEFAULT_DENYLIST, Discoverer, Target
+from src.killchain.discover import DEFAULT_DENYLIST, Discoverer
 from src.killchain.lab_runner import LabJobResult, LabRunner
 from src.killchain.loss import LossVerdict
-from src.config import get_settings
 
 logger = logging.getLogger("killchain")
 

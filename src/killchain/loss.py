@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-
 # Addresses are lowercase in snapshots
 WEI = 10**18
 
@@ -99,7 +98,7 @@ def verdict_from_delta(
             tok_extract = True
             break
 
-    # also allow BUSeeER ETH extract with no token (classic callback drain)
+    # also allow pure ETH extract with no token movement (classic callback drain)
     confirmed = eth_extract or tok_extract
 
     notes = []
